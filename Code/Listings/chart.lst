@@ -1,0 +1,930 @@
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE CHART
+OBJECT MODULE PLACED IN .\Objects\chart.obj
+COMPILER INVOKED BY: F:\keil\C51\BIN\C51.EXE chart.c LARGE OPTIMIZE(8,SPEED) BROWSE DEBUG OBJECTEXTEND PRINT(.\Listings\
+                    -chart.lst) TABS(2) OBJECT(.\Objects\chart.obj)
+
+line level    source
+
+   1          /*
+   2              chart.c
+   3          
+   4              Sampling Data Analyse and Plot Interface
+   5          
+   6              Copyright (c) 2020 Creative Lau (creativelaulab@gmail.com)
+   7          
+   8              Permission is hereby granted, free of charge, to any person obtaining a copy
+   9              of this software and associated documentation files (the "Software"), to deal
+  10              in the Software without restriction, including without limitation the rights
+  11              to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  12              copies of the Software, and to permit persons to whom the Software is
+  13              furnished to do so, subject to the following conditions:
+  14          
+  15              The above copyright notice and this permission notice shall be included in all
+  16              copies or substantial portions of the Software.
+  17          
+  18              THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  19              IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  20              FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  21              AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  22              LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  23              OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  24              SOFTWARE.
+  25          
+  26              Note:
+  27              2020-04-30更新
+  28              1. 修正波形最大电压和最小电压值，之前显示的是所有采样点中的最大和最小
+             -值，修正后显示为屏幕范围内的最大值和最小值
+  29              2. 触发位置从之前的固定波形中点改为用户自定义
+  30              3. 增加计算波形频率函数
+  31          */
+  32          #include "chart.h"
+  33          #include "bmp.h"
+  34          //#include "stdio.h"
+  35          
+  36          uint16 *pADCSampling;       //指向ADC实时采样的指针
+  37          uint16 waveBuf[SAMPLE_NUM]; //经过计算整理后的波形数据
+  38          uint8 triPre;               //触发位置前方等值点
+  39          uint8 triAft;               //触发位置后方等值点
+  40          uint16 plotADCMax, plotADCMin;
+  41          
+  42          void GetWaveData()
+  43          {
+  44   1          pADCSampling = GetWaveADC(ADC_DSO, ScaleH);
+  45   1      }
+  46          
+  47          /* 获得自动量程纵轴上下限
+  48             Calculate voltage range for Auto Range*/
+  49          void getRulerV()
+  50          {
+  51   1          //自动量程，根据采样点的最大最小值，按500mV扩大范围取整，作为垂直标尺�
+             -�围mV
+  52   1          if (ScaleV_Auto == 1)
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 2   
+
+  53   1          {
+  54   2              if (VMax / 100 % 10 >= 5)
+  55   2                  RulerVMax = (VMax + 500) / 1000 * 1000;
+  56   2              else
+  57   2                  RulerVMax = VMax / 1000 * 1000 + 500;
+  58   2      
+  59   2              if (VMin / 100 % 10 >= 5)
+  60   2                  RulerVMin = VMin / 1000 * 1000 + 500;
+  61   2              else
+  62   2                  RulerVMin = VMin / 1000 * 1000;
+  63   2      
+  64   2              if (RulerVMax > MAX_V)
+  65   2                  RulerVMax = MAX_V;
+  66   2      
+  67   2              if (RulerVMin < MIN_V)
+  68   2                  RulerVMin = MIN_V;
+  69   2          }
+  70   1      }
+  71          
+  72          /* 计算波长
+  73             Calculate wave length*/
+  74          bit getWaveLength(uint16 triLevel, bit right_or_left)
+  75          {
+  76   1          int16 i;
+  77   1          uint8 tri_pre = 255;
+  78   1          uint8 tri_aft = 255;
+  79   1          uint8 triPos_tmp;
+  80   1          bit triSlope_tmp;
+  81   1          bit triFail = 1;
+  82   1          /* 查找距离屏幕中心最近的触发点
+  83   1             Search the trigger poiont closest to the center of chart */
+  84   1          if (right_or_left) //向右查找临时触发点 / Search right side
+  85   1          {
+  86   2              for (i = TriPos + TriPosOffset; i < SAMPLE_NUM - 2; i++)
+  87   2              {
+  88   3                  if (GetTriggerPos(*(ADCbuf + i), *(ADCbuf + i + 1), triLevel, 1)) //按上升沿查找 / Searc
+             -h on rising edge
+  89   3                  {
+  90   4                      triPos_tmp = i;
+  91   4                      triSlope_tmp = 1;
+  92   4                      triFail = 0;
+  93   4                      break;
+  94   4                  }
+  95   3                  else if (GetTriggerPos(*(ADCbuf + i), *(ADCbuf + i + 1), triLevel, 0)) //按下降沿查找 / 
+             -Search on falling edge
+  96   3                  {
+  97   4                      triPos_tmp = i;
+  98   4                      triSlope_tmp = 0;
+  99   4                      triFail = 0;
+ 100   4                      break;
+ 101   4                  }
+ 102   3              }
+ 103   2          }
+ 104   1          else //向左查找临时触发点 / Search left side
+ 105   1          {
+ 106   2              for (i = TriPos + TriPosOffset; i > 0; i--)
+ 107   2              {
+ 108   3                  if (GetTriggerPos(*(ADCbuf + i), *(ADCbuf + i + 1), triLevel, 1)) //按上升沿查找 / Searc
+             -h on rising edge
+ 109   3                  {
+ 110   4                      triPos_tmp = i;
+ 111   4                      triSlope_tmp = 1;
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 3   
+
+ 112   4                      triFail = 0;
+ 113   4                      break;
+ 114   4                  }
+ 115   3                  else if (GetTriggerPos(*(ADCbuf + i), *(ADCbuf + i + 1), triLevel, 0)) //按下降沿查找 / 
+             -Search on falling edge
+ 116   3                  {
+ 117   4                      triPos_tmp = i;
+ 118   4                      triSlope_tmp = 0;
+ 119   4                      triFail = 0;
+ 120   4                      break;
+ 121   4                  }
+ 122   3              }
+ 123   2          }
+ 124   1      
+ 125   1          if (!triFail)
+ 126   1          {
+ 127   2              for (i = triPos_tmp; i >= 0; i--) //查询触发位置左侧的等值点 / Search equal point left
+             - side
+ 128   2              {
+ 129   3                  if (triSlope_tmp) //上升触发,查找下降点 / Trigger on rising edge, search on falling e
+             -dge
+ 130   3                  {
+ 131   4                      if (*(ADCbuf + i) >= triLevel && *(ADCbuf + i + 1) <= triLevel)
+ 132   4                      {
+ 133   5                          tri_pre = i;
+ 134   5                          break;
+ 135   5                      }
+ 136   4                  }
+ 137   3                  else //下降触发，查找上升点 / Trigger on falling edge, search on rising edge
+ 138   3                  {
+ 139   4                      if (*(ADCbuf + i) <= triLevel && *(ADCbuf + i + 1) >= triLevel)
+ 140   4                      {
+ 141   5                          tri_pre = i;
+ 142   5                          break;
+ 143   5                      }
+ 144   4                  }
+ 145   3              }
+ 146   2      
+ 147   2              for (i = triPos_tmp; i < SAMPLE_NUM - 1; i++) //查询触发位置右侧的等值点 / Search equa
+             -l point right side
+ 148   2              {
+ 149   3                  if (triSlope_tmp) //上升触发,查找下降点 / Trigger on rising edge, search on falling e
+             -dge
+ 150   3                  {
+ 151   4                      if (*(ADCbuf + i) >= triLevel && *(ADCbuf + i + 1) <= triLevel)
+ 152   4                      {
+ 153   5                          tri_aft = i;
+ 154   5                          break;
+ 155   5                      }
+ 156   4                  }
+ 157   3                  else //下降触发，查找上升点 / Trigger on falling edge, search on rising edge
+ 158   3                  {
+ 159   4                      if (*(ADCbuf + i) <= triLevel && *(ADCbuf + i + 1) >= triLevel)
+ 160   4                      {
+ 161   5                          tri_aft = i;
+ 162   5                          break;
+ 163   5                      }
+ 164   4                  }
+ 165   3              }
+ 166   2          }
+ 167   1          if (tri_pre == 255 || tri_aft == 255 || (tri_pre == tri_aft))
+ 168   1          {
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 4   
+
+ 169   2              WaveLength = 0;
+ 170   2              return 0;
+ 171   2          }
+ 172   1          else
+ 173   1          {
+ 174   2              WaveLength = tri_aft - tri_pre;
+ 175   2              return 1;
+ 176   2          }
+ 177   1      }
+ 178          
+ 179          /* 计算波形频率
+ 180             Calculate the wave frequency*/
+ 181          void getWaveFreq()
+ 182          {
+ 183   1          uint16 m_num; //求和次数
+ 184   1          uint8 n_num;  //求平均值右移位数
+ 185   1      
+ 186   1          //ADC停止采样时，每次动作都会显示波形频率，因此不求平均值
+ 187   1          if (!ADCRunning)
+ 188   1          {
+ 189   2              WaveLengthSumNum = 0;
+ 190   2              WaveLengthSum = 0;
+ 191   2          }
+ 192   1      
+ 193   1          //自动模式下为了让频率不频繁变动，取平均值，大于等于100ms区间不取平均�
+             -�，一个原因是100ms波形变化慢，所以频率跳动不频繁，
+ 194   1          //另一方面越长的时间区间取平均值的延迟越高，影响使用体验
+ 195   1          else if (TriMode == 0 && ScaleH > 2)
+ 196   1          {
+ 197   2              switch (ScaleH)
+ 198   2              {
+ 199   3              case 3: //50ms
+ 200   3                  m_num = 2;
+ 201   3                  n_num = 1;
+ 202   3                  break;
+ 203   3      
+ 204   3              case 4: //20ms
+ 205   3                  m_num = 4;
+ 206   3                  n_num = 2;
+ 207   3                  break;
+ 208   3      
+ 209   3              default: //<10ms
+ 210   3                  m_num = 8;
+ 211   3                  n_num = 3;
+ 212   3                  break;
+ 213   3              }
+ 214   2      
+ 215   2              WaveLengthSum += WaveLength;
+ 216   2      
+ 217   2              //达到求和次数后
+ 218   2              if (++WaveLengthSumNum >= m_num)
+ 219   2              {
+ 220   3                  WaveLength = WaveLengthSum >> n_num; //求波长平均值
+ 221   3                  WaveLengthSumNum = 0;                //清零波长求和次数
+ 222   3                  WaveLengthSum = 0;                   //清零波长总和
+ 223   3              }
+ 224   2      
+ 225   2              //没达到求和次数，则返回，WaveFreq保持不变
+ 226   2              else
+ 227   2                  return;
+ 228   2          }
+ 229   1      
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 5   
+
+ 230   1          switch (ScaleH)
+ 231   1          {
+ 232   2          case 0:                                      //500ms
+ 233   2              WaveFreq = (float)50 / WaveLength + 0.5; //WaveFreq=25000/(500*WaveLength);
+ 234   2              break;
+ 235   2      
+ 236   2          case 1:                          //200ms
+ 237   2              WaveFreq = 125 / WaveLength; //WaveFreq=25000/(200*WaveLength);
+ 238   2              break;
+ 239   2      
+ 240   2          case 2:                          //100ms
+ 241   2              WaveFreq = 250 / WaveLength; //WaveFreq=25000/(100*WaveLength);
+ 242   2              break;
+ 243   2      
+ 244   2          case 3:                          //50ms
+ 245   2              WaveFreq = 500 / WaveLength; //WaveFreq=25000/(50*WaveLength);
+ 246   2              break;
+ 247   2      
+ 248   2          case 4:                           //20ms
+ 249   2              WaveFreq = 1250 / WaveLength; //WaveFreq=25000/(20*WaveLength);
+ 250   2              break;
+ 251   2      
+ 252   2          case 5:                           //10ms
+ 253   2              WaveFreq = 2500 / WaveLength; //WaveFreq=25000/(10*WaveLength);
+ 254   2              break;
+ 255   2      
+ 256   2          case 6:                           //5ms
+ 257   2              WaveFreq = 5000 / WaveLength; //WaveFreq=25000/(5*WaveLength);
+ 258   2              break;
+ 259   2      
+ 260   2          case 7:                            //2ms
+ 261   2              WaveFreq = 12500 / WaveLength; //WaveFreq=25000/(2*WaveLength);
+ 262   2              break;
+ 263   2      
+ 264   2          case 8:                            //1ms
+ 265   2              WaveFreq = 25000 / WaveLength; //WaveFreq=25000/(1*WaveLength);
+ 266   2              break;
+ 267   2      
+ 268   2          case 9:                            //500us
+ 269   2              WaveFreq = 50000 / WaveLength; //WaveFreq=25000000/(500*WaveLength);
+ 270   2              break;
+ 271   2      
+ 272   2          case 10:                            //200us
+ 273   2              WaveFreq = 125000 / WaveLength; //WaveFreq=25000000/(200*WaveLength);
+ 274   2              break;
+ 275   2      
+ 276   2          case 11:                            //100us
+ 277   2              WaveFreq = 250000 / WaveLength; //WaveFreq=25000000/(100*WaveLength);
+ 278   2              break;
+ 279   2          }
+ 280   1      }
+ 281          
+ 282          /* 将mv转换为ADC
+ 283             Convert voltage in mV to ADC*/
+ 284          uint16 Convert_mv_ADC(uint16 mv, uint16 *BGV, uint16 ADCbg, uint16 lsb)
+ 285          {
+ 286   1          uint16 ADC;
+ 287   1          ADC = (uint32)mv * ADCbg * 100 / (*BGV) / lsb;
+ 288   1          return ADC;
+ 289   1      }
+ 290          
+ 291          /* 将mv转换为ADC
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 6   
+
+ 292             Convert ADC to voltage in mV */
+ 293          uint16 c_ADC_mv(uint16 ADC, uint16 *BGV, uint16 BGADC, uint16 lsb)
+ 294          {
+ 295   1          uint16 mv;
+ 296   1          mv = (uint32)ADC * *BGV * lsb / BGADC / 100;
+ 297   1          return mv;
+ 298   1      }
+ 299          
+ 300          /* 将uint16格式的mV转化为字符型V
+ 301             Convert voltage in mV to string*/
+ 302          uint8 *c_mv_V(uint16 v)
+ 303          {
+ 304   1          static uint8 s[5];
+ 305   1      
+ 306   1          if (v < 10000)
+ 307   1          {
+ 308   2              s[0] = v / 1000 + '0';
+ 309   2              s[1] = '.';
+ 310   2              s[2] = v / 100 % 10 + '0';
+ 311   2              s[3] = v / 10 % 10 + '0';
+ 312   2              s[4] = '\0';
+ 313   2          }
+ 314   1          else
+ 315   1          {
+ 316   2              s[0] = v / 10000 + '0';
+ 317   2              s[1] = v / 1000 % 10 + '0';
+ 318   2              s[2] = '.';
+ 319   2              s[3] = v / 100 % 10 + '0';
+ 320   2              s[4] = '\0';
+ 321   2          }
+ 322   1      
+ 323   1          return s;
+ 324   1      }
+ 325          
+ 326          /* 转换波形频率为字符
+ 327             Convert frequency to string */
+ 328          uint8 *c_WaveFreq_Str()
+ 329          {
+ 330   1          static uint8 s[5];
+ 331   1          if (WaveFreq == 0)
+ 332   1          {
+ 333   2              s[0] = '*';
+ 334   2              s[1] = '*';
+ 335   2              s[2] = '*';
+ 336   2              s[3] = '*';
+ 337   2              s[4] = '\0';
+ 338   2          }
+ 339   1          else if (WaveFreq >= 10000000)
+ 340   1          {
+ 341   2              s[0] = WaveFreq / 10000000 + '0';
+ 342   2              s[2] = ((WaveFreq) / 1000000) % 10 + '0';
+ 343   2              s[3] = 'M';
+ 344   2              s[4] = '\0';
+ 345   2          }
+ 346   1          else if (WaveFreq >= 1000000)
+ 347   1          {
+ 348   2              s[0] = WaveFreq / 1000000 + '0';
+ 349   2              s[1] = '.';
+ 350   2              s[2] = ((WaveFreq) / 100000) % 10 + '0';
+ 351   2              s[3] = 'M';
+ 352   2              s[4] = '\0';
+ 353   2          }
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 7   
+
+ 354   1          else if (WaveFreq >= 100000)
+ 355   1          {
+ 356   2              s[0] = WaveFreq / 100000 + '0';
+ 357   2              s[1] = (WaveFreq / 10000) % 10 + '0';
+ 358   2              s[2] = ((WaveFreq) / 1000) % 10 + '0';
+ 359   2              s[3] = 'k';
+ 360   2              s[4] = '\0';
+ 361   2          }
+ 362   1          else if (WaveFreq >= 10000)
+ 363   1          {
+ 364   2              s[0] = WaveFreq / 10000 + '0';
+ 365   2              s[1] = ((WaveFreq) / 1000) % 10 + '0';
+ 366   2              s[2] = 'k';
+ 367   2              s[3] = '\0';
+ 368   2          }
+ 369   1          else if (WaveFreq >= 1000)
+ 370   1          {
+ 371   2              s[0] = WaveFreq / 1000 + '0';
+ 372   2              s[1] = '.';
+ 373   2              if ((WaveFreq / 10) % 10 > 5)
+ 374   2                  s[2] = ((WaveFreq) / 100) % 10 + '0';
+ 375   2              else
+ 376   2                  s[2] = ((WaveFreq) / 100) % 10 + '0';
+ 377   2              s[3] = 'k';
+ 378   2              s[4] = '\0';
+ 379   2          }
+ 380   1          else if (WaveFreq >= 100)
+ 381   1          {
+ 382   2              s[0] = WaveFreq / 100 + '0';
+ 383   2              s[1] = (WaveFreq / 10) % 10 + '0';
+ 384   2              s[2] = (WaveFreq) % 10 + '0';
+ 385   2              s[3] = '\0';
+ 386   2          }
+ 387   1          else if (WaveFreq >= 10)
+ 388   1          {
+ 389   2              s[0] = WaveFreq / 10 + '0';
+ 390   2              s[1] = (WaveFreq) % 10 + '0';
+ 391   2              s[2] = '\0';
+ 392   2          }
+ 393   1          else if (WaveFreq >= 1)
+ 394   1          {
+ 395   2              s[0] = (WaveFreq) % 10 + '0';
+ 396   2              s[1] = '\0';
+ 397   2          }
+ 398   1          return s;
+ 399   1      }
+ 400          
+ 401          /* 将采样值的映射到屏幕的显示范围，并反转
+ 402             Remap sampling data to display range and inverse */
+ 403          uint16 remap(uint16 val, uint16 rangeMax, uint16 rangeMin, uint16 rangeMaxNew, uint16 rangeMinNew)
+ 404          {
+ 405   1          if (val > rangeMax)
+ 406   1              val = rangeMax;
+ 407   1          else if (val < rangeMin)
+ 408   1              val = rangeMin;
+ 409   1      
+ 410   1          val = rangeMinNew + (uint32)(rangeMax - val) * (rangeMaxNew - rangeMinNew) / (rangeMax - rangeMin);
+ 411   1          return val;
+ 412   1      }
+ 413          
+ 414          /* 获取触发点位置
+ 415             Get Trigger Position */
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 8   
+
+ 416          bit GetTriggerPos(uint16 d1, uint16 d2, uint16 dTrigger, bit triSlope)
+ 417          {
+ 418   1          /*  上升沿触发
+ 419   1              Trigger on Rising Edge  */
+ 420   1          if (triSlope)
+ 421   1          {
+ 422   2              if (d1 <= dTrigger && d2 >= dTrigger)
+ 423   2              {
+ 424   3                  return 1;
+ 425   3              }
+ 426   2          }
+ 427   1      
+ 428   1          /*  下降沿触发
+ 429   1              Trigger on Falling Edge */
+ 430   1          else
+ 431   1          {
+ 432   2              if (d1 >= dTrigger && d2 <= dTrigger)
+ 433   2              {
+ 434   3                  return 1;
+ 435   3              }
+ 436   2          }
+ 437   1      
+ 438   1          return 0;
+ 439   1      }
+ 440          
+ 441          /* 分析采样数据
+ 442             Analyse sampling date */
+ 443          void AnalyseData()
+ 444          {
+ 445   1          int16 i;
+ 446   1          uint16 tmp;
+ 447   1          uint16 adcMax = 0;
+ 448   1          uint16 adcMin = 4095;
+ 449   1          uint16 adcMid = 0;
+ 450   1          uint16 plotADCMid = 0;
+ 451   1          if (ADCComplete)
+ 452   1          {
+ 453   2              ScaleH_tmp = ScaleH; //记录完成采样的时间区间，由于采样点的数量较少，因此
+             -不支持实时根据时间区间缩放波形，时间区间改变则清空波形
+ 454   2              //将采样点复制到另一个数组，避免采样中断造成数据混乱
+ 455   2              //若采样被中断，则使用缓存中旧采样点显示波形
+ 456   2              for (i = 0; i < SAMPLE_NUM; i++)
+ 457   2              {
+ 458   3                  *(ADCbuf + i) = *(pADCSampling + i);
+ 459   3              }
+ 460   2      
+ 461   2              //计算触发点位置
+ 462   2              //ADC采样停止时，TriPos不变，所以不进行下列计算
+ 463   2              TriPos = SAMPLE_NUM / 2;
+ 464   2              TriFail = 1; //置位触发失败标志
+ 465   2              for (i = ((CHART_H_MAX - CHART_H_MIN) >> 1); i < SAMPLE_NUM - ((CHART_H_MAX - CHART_H_MIN) >> 1); 
+             -i++)
+ 466   2              {
+ 467   3                  if (GetTriggerPos(*(ADCbuf + i), *(ADCbuf + i + 1), TriggerADC, TriSlope))
+ 468   3                  {
+ 469   4                      TriPos = i;
+ 470   4                      TriFail = 0; //清零触发失败标志
+ 471   4                      break;
+ 472   4                  }
+ 473   3              }
+ 474   2              TriPosOffset = 0;
+ 475   2          }
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 9   
+
+ 476   1      
+ 477   1          /*  获取屏幕显示波形的最大和最小值
+ 478   1              Get the MAX and MIN value of waveform on display*/
+ 479   1          for (i = 0; i <= 100; i++)
+ 480   1          {
+ 481   2              tmp = *(ADCbuf + TriPos + TriPosOffset - 50 + i);
+ 482   2              if (tmp > adcMax)
+ 483   2                  adcMax = tmp;
+ 484   2              else if (tmp < adcMin)
+ 485   2                  adcMin = tmp;
+ 486   2          }
+ 487   1      
+ 488   1          //将采样点的最大最小采样值转换成电压值mV
+ 489   1          VMax = c_ADC_mv(adcMax, BGV, ADCbg, Lsb);
+ 490   1          VMin = c_ADC_mv(adcMin, BGV, ADCbg, Lsb);
+ 491   1      
+ 492   1          //获得垂直标尺的上下限
+ 493   1          getRulerV();
+ 494   1      
+ 495   1          //用垂直标尺mV范围反求出ADC值的范围作为图表的显示上下限
+ 496   1          plotADCMax = Convert_mv_ADC(RulerVMax, BGV, ADCbg, Lsb);
+ 497   1          plotADCMin = Convert_mv_ADC(RulerVMin, BGV, ADCbg, Lsb);
+ 498   1      
+ 499   1          //计算波形的频率
+ 500   1          //如果当前的时间区间和采样数据的时间间隔一致则进行频率计算
+ 501   1          //由于STC8A8K在高频采样时，ADC值经常莫名其妙地跳变到满量程4095，咨询STC工�
+             -�师无果
+ 502   1          //为避免ADC采样出错时频率跳变厉害，计算波长时使用电压标尺的中点和波幅�
+             -��点的较小值
+ 503   1          //如果遇到频率跳变无法读取，将自动量程切换至合适的手动量程即可
+ 504   1          adcMid = (adcMax + adcMin) >> 1;
+ 505   1          plotADCMid = (plotADCMax + plotADCMin) >> 1;
+ 506   1          if (getWaveLength(adcMid < plotADCMid ? adcMid : plotADCMid, 1) || getWaveLength(adcMid < plotADCMid ?
+             - adcMid : plotADCMid, 0))
+ 507   1          {
+ 508   2              getWaveFreq();
+ 509   2          }
+ 510   1          else
+ 511   1          {
+ 512   2              WaveFreq = 0;
+ 513   2          }
+ 514   1      
+ 515   1          //映射采样值至屏幕的显示范围
+ 516   1          for (i = 0; i < SAMPLE_NUM; i++)
+ 517   1          {
+ 518   2              waveBuf[i] = remap(*(ADCbuf + i), plotADCMax, plotADCMin, CHART_V_MAX, CHART_V_MIN);
+ 519   2          }
+ 520   1      }
+ 521          
+ 522          /* 绘制主界面
+ 523             Draw main interface */
+ 524          void PlotChart(void)
+ 525          {
+ 526   1          uint8 i;
+ 527   1          uint8 *s;
+ 528   1      
+ 529   1          if (ClearDisplay)
+ 530   1          {
+ 531   2              ClearDisplay = 0;
+ 532   2              OLED_Clear();
+ 533   2      
+ 534   2              /* 图表边框
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 10  
+
+ 535   2                 波形横向绘图区101格,26~126
+ 536   2                 波形纵向绘图区45格,8~52
+ 537   2                 Frame of chart 45x101*/
+ 538   2              OLED_DrawHLine(CHART_H_MIN, CHART_V_MIN, 4);
+ 539   2              OLED_DrawHLine(CHART_H_MIN, CHART_V_MAX, 4);
+ 540   2              OLED_DrawHLine(CHART_H_MAX - 3, CHART_V_MIN, 4);
+ 541   2              OLED_DrawHLine(CHART_H_MAX - 3, CHART_V_MAX, 4);
+ 542   2              OLED_DrawHLine(CHART_H_MIN + 25 - 2, CHART_V_MIN, 5);
+ 543   2              OLED_DrawHLine(CHART_H_MIN + 25 - 2, CHART_V_MAX, 5);
+ 544   2              OLED_DrawHLine(CHART_H_MIN + 50 - 2, CHART_V_MIN, 5);
+ 545   2              OLED_DrawHLine(CHART_H_MIN + 50 - 2, CHART_V_MAX, 5);
+ 546   2              OLED_DrawHLine(CHART_H_MIN + 75 - 2, CHART_V_MIN, 5);
+ 547   2              OLED_DrawHLine(CHART_H_MIN + 75 - 2, CHART_V_MAX, 5);
+ 548   2              OLED_DrawVLine(CHART_H_MIN - 1, CHART_V_MIN, CHART_V_MAX - CHART_V_MIN + 1);
+ 549   2              OLED_DrawVLine(CHART_H_MAX + 1, CHART_V_MIN, CHART_V_MAX - CHART_V_MIN + 1);
+ 550   2      
+ 551   2              /* 图表虚线网格
+ 552   2                 Grid of chart */
+ 553   2              for (i = 0; i < 15; i++)
+ 554   2              {
+ 555   3                  OLED_DrawHLine(CHART_H_MIN + 7 * i, CHART_V_MIN + ((CHART_V_MAX - CHART_V_MIN) >> 1), 3);
+ 556   3              }
+ 557   2              for (i = 0; i < 6; i++)
+ 558   2              {
+ 559   3                  OLED_DrawVLine(CHART_H_MIN + 25, CHART_V_MIN + 1 + i * 8, 3);
+ 560   3                  OLED_DrawVLine(CHART_H_MIN + 50, CHART_V_MIN + 1 + i * 8, 3);
+ 561   3                  OLED_DrawVLine(CHART_H_MIN + 75, CHART_V_MIN + 1 + i * 8, 3);
+ 562   3              }
+ 563   2      
+ 564   2              /* 波形位置标尺
+ 565   2                 Ruler for waveform position*/
+ 566   2              OLED_DrawHLine(0, 62, 25);
+ 567   2              OLED_DrawVLine(0, 60, 3);
+ 568   2              OLED_DrawVLine(24, 60, 3);
+ 569   2              OLED_DrawVLine((TriPos + TriPosOffset - 50) * 24 / 119, 58, 4);
+ 570   2      
+ 571   2              /* 波形电压范围
+ 572   2                 Voltage range of waveform*/
+ 573   2              OLED_Set_Pos(26, 56);
+ 574   2              s = c_mv_V(VMin);
+ 575   2              OLED_DrawString(s);
+ 576   2              OLED_DrawString("-");
+ 577   2              s = c_mv_V(VMax);
+ 578   2              OLED_DrawString(s);
+ 579   2              OLED_DrawString("V");
+ 580   2          }
+ 581   1      
+ 582   1          OLED_Overlap(0); //设置绘图模式为覆盖
+ 583   1      
+ 584   1          /* 频率
+ 585   1             Frequency */
+ 586   1          OLED_Set_Pos(92, 0);
+ 587   1          OLED_DrawString("      ");
+ 588   1          OLED_Set_Pos(92, 0);
+ 589   1          s = c_WaveFreq_Str();
+ 590   1          OLED_DrawString(s);
+ 591   1          OLED_DrawString("Hz");
+ 592   1      
+ 593   1          /* 自动量程标志
+ 594   1             Flag for Auto Range*/
+ 595   1          if (ScaleV_Auto == 1)
+ 596   1          {
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 11  
+
+ 597   2              OLED_Set_Pos(0, 0);
+ 598   2              OLED_DrawString("Auto");
+ 599   2          }
+ 600   1          else
+ 601   1          {
+ 602   2              OLED_Set_Pos(0, 0);
+ 603   2              OLED_DrawString("    ");
+ 604   2          }
+ 605   1      
+ 606   1          /* 触发值
+ 607   1             Trigger Level */
+ 608   1          OLED_Set_Pos(33, 0);
+ 609   1          if (OptionInChart == 2 && !WaveScroll)
+ 610   1          {
+ 611   2              OLED_DrawVLine(69, 0, 8);
+ 612   2              OLED_Reverse(1);
+ 613   2          }
+ 614   1          else
+ 615   1          {
+ 616   2              OLED_Reverse(1);
+ 617   2              OLED_DrawVLine(69, 0, 8);
+ 618   2              OLED_Reverse(0);
+ 619   2          }
+ 620   1          s = c_mv_V(TriLevel);
+ 621   1          OLED_DrawString("T");
+ 622   1          OLED_DrawString(s);
+ 623   1          OLED_DrawString("V");
+ 624   1          OLED_Reverse(0);
+ 625   1      
+ 626   1          /* 触发方向标志
+ 627   1             Trigger Slope */
+ 628   1          if (OptionInChart == 3 && !WaveScroll)
+ 629   1          {
+ 630   2              OLED_DrawVLine(71, 0, 8);
+ 631   2              OLED_DrawVLine(78, 0, 8);
+ 632   2              OLED_Reverse(1);
+ 633   2          }
+ 634   1          else
+ 635   1          {
+ 636   2              OLED_Reverse(1);
+ 637   2              OLED_DrawVLine(71, 0, 8);
+ 638   2              OLED_DrawVLine(78, 0, 8);
+ 639   2              OLED_Reverse(0);
+ 640   2          }
+ 641   1          if (TriSlope)
+ 642   1          {
+ 643   2              OLED_DrawChar(72, 0, 123); //123上箭头，上升沿触发
+ 644   2          }
+ 645   1          else
+ 646   1          {
+ 647   2              OLED_DrawChar(72, 0, 124); //124下箭头，下降沿触发
+ 648   2          }
+ 649   1          OLED_Reverse(0);
+ 650   1      
+ 651   1          /* 触发方式标志
+ 652   1             Trigger Mode */
+ 653   1          if (OptionInChart == 4 && !WaveScroll)
+ 654   1          {
+ 655   2              OLED_DrawVLine(86, 0, 8);
+ 656   2              OLED_Reverse(1);
+ 657   2          }
+ 658   1          else
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 12  
+
+ 659   1          {
+ 660   2              OLED_Reverse(1);
+ 661   2              OLED_DrawVLine(86, 0, 8);
+ 662   2              OLED_Reverse(0);
+ 663   2          }
+ 664   1          OLED_Set_Pos(80, 0);
+ 665   1          if (TriMode == 0)
+ 666   1          {
+ 667   2              OLED_DrawString("A");
+ 668   2          }
+ 669   1          else if (TriMode == 1)
+ 670   1          {
+ 671   2              OLED_DrawString("N");
+ 672   2          }
+ 673   1          else if (TriMode == 2)
+ 674   1          {
+ 675   2              OLED_DrawString("S");
+ 676   2          }
+ 677   1          OLED_Reverse(0);
+ 678   1      
+ 679   1          /* 触发失败标志
+ 680   1             Flag for Trigger Fail*/
+ 681   1          if (TriFail)
+ 682   1          {
+ 683   2              OLED_Set_Pos(0, 24);
+ 684   2              OLED_DrawString("Fail");
+ 685   2          }
+ 686   1      
+ 687   1          //绘制运行/停止标志
+ 688   1          //    if (TriS && ADCRuning)
+ 689   1          //    {
+ 690   1          //        OLED_Set_Pos(0, 16);
+ 691   1          //        OLED_DrawString("Wait");
+ 692   1          //    }
+ 693   1          if (ADCRunning)
+ 694   1          {
+ 695   2              OLED_Set_Pos(0, 16);
+ 696   2              OLED_DrawString("Run ");
+ 697   2          }
+ 698   1          else
+ 699   1          {
+ 700   2              OLED_Set_Pos(0, 16);
+ 701   2              OLED_DrawString("Stop");
+ 702   2          }
+ 703   1      
+ 704   1          /* 横轴时间区间
+ 705   1             Seconds per division */
+ 706   1          OLED_Set_Pos(97, 56);
+ 707   1          OLED_DrawString("     ");
+ 708   1          if (OptionInChart == 0 && !WaveScroll)
+ 709   1          {
+ 710   2              OLED_Reverse(1);
+ 711   2          }
+ 712   1          OLED_Set_Pos(97, 56);
+ 713   1          OLED_DrawString(ScaleHTxt[ScaleH]);
+ 714   1          OLED_Reverse(0);
+ 715   1      
+ 716   1          /* 纵轴电压区间
+ 717   1             Ruler for Voltage */
+ 718   1          OLED_Set_Pos(0, 8);
+ 719   1          OLED_DrawString("    ");
+ 720   1          if (OptionInChart == 1 && !WaveScroll)
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 13  
+
+ 721   1          {
+ 722   2              OLED_Reverse(1);
+ 723   2          }
+ 724   1          s = c_mv_V(RulerVMax);
+ 725   1          OLED_Set_Pos(0, 8);
+ 726   1          OLED_DrawString(s);
+ 727   1          OLED_Reverse(0);
+ 728   1          s = c_mv_V(RulerVMin);
+ 729   1          OLED_Set_Pos(0, 46);
+ 730   1          OLED_DrawString(s);
+ 731   1      
+ 732   1          OLED_Overlap(1); //恢复绘图模式为叠加
+ 733   1      }
+ 734          
+ 735          /* 绘制波形
+ 736             Draw waveform*/
+ 737          void PlotWave(void)
+ 738          {
+ 739   1          uint8 i;
+ 740   1          //Vector Mode
+ 741   1          if (PlotMode == 0)
+ 742   1          {
+ 743   2              for (i = 0; i < (CHART_H_MAX - CHART_H_MIN); i++)
+ 744   2              {
+ 745   3                  OLED_DrawLine(
+ 746   3                      i + CHART_H_MIN,
+ 747   3                      waveBuf[TriPos + TriPosOffset - ((CHART_H_MAX - CHART_H_MIN) >> 1) + i],
+ 748   3                      i + CHART_H_MIN + 1,
+ 749   3                      waveBuf[TriPos + TriPosOffset - ((CHART_H_MAX - CHART_H_MIN) >> 1) + i + 1]);
+ 750   3              }
+ 751   2          }
+ 752   1          //Dots Mode
+ 753   1          if (PlotMode == 1)
+ 754   1          {
+ 755   2              for (i = 0; i <= (CHART_H_MAX - CHART_H_MIN); i++)
+ 756   2              {
+ 757   3                  OLED_DrawPixel(i + CHART_H_MIN, waveBuf[TriPos + TriPosOffset - ((CHART_H_MAX - CHART_H_MIN) >
+             -> 1) + i]);
+ 758   3              }
+ 759   2          }
+ 760   1      }
+ 761          
+ 762          /* 绘制设置界面
+ 763             Draw settings */
+ 764          void PlotSettings()
+ 765          {
+ 766   1          if (ClearDisplay)
+ 767   1          {
+ 768   2              ClearDisplay = 0;
+ 769   2              OLED_Clear();
+ 770   2      
+ 771   2              //LOGO
+ 772   2              OLED_DrawBMP(18, 24, 18 + 82 - 1, 24 + 13 - 1, MINIDSO, sizeof(MINIDSO) / sizeof(MINIDSO[0]));
+ 773   2      
+ 774   2              //Version
+ 775   2              OLED_Set_Pos(102, 30);
+ 776   2              OLED_DrawString("V0.3");
+ 777   2      
+ 778   2              OLED_Set_Pos(23, 48);
+ 779   2              OLED_DrawString("24");
+ 780   2              OLED_Set_Pos(35, 44);
+ 781   2              OLED_DrwCHS_16x16(5);
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 14  
+
+ 782   2              OLED_Set_Pos(51, 48);
+ 783   2              OLED_DrawString("1");
+ 784   2              OLED_Set_Pos(57, 44);
+ 785   2              OLED_DrwCHS_16x16(6);
+ 786   2              OLED_DrwCHS_16x16(7);
+ 787   2              OLED_DrwCHS_16x16(8);
+ 788   2          }
+ 789   1      
+ 790   1          OLED_Overlap(0);
+ 791   1      
+ 792   1          /* 选项
+ 793   1             Options */
+ 794   1          /* DrawMode */
+ 795   1          OLED_Set_Pos(0, 0);
+ 796   1          OLED_DrawString("PMode=");
+ 797   1          OLED_DrawString(PlotModeTxt[PlotMode]);
+ 798   1      
+ 799   1          /* LSB */
+ 800   1          OLED_Set_Pos(70, 0);
+ 801   1          OLED_DrawString("LSB=");
+ 802   1          OLED_DrawString("   ");
+ 803   1          OLED_Set_Pos(94, 0);
+ 804   1          OLED_DrawNum(Lsb, 3);
+ 805   1      
+ 806   1          /* OLED_Brightness */
+ 807   1          OLED_Set_Pos(70, 12);
+ 808   1          OLED_DrawString("BRT=");
+ 809   1          OLED_DrawString("   ");
+ 810   1          OLED_Set_Pos(94, 12);
+ 811   1          OLED_DrawNum(OLED_Brightness, 3);
+ 812   1      
+ 813   1          /* Vbat */
+ 814   1          OLED_Set_Pos(0, 12);
+ 815   1          OLED_DrawString("Vbat=");
+ 816   1          OLED_DrawString(c_mv_V(VBat));
+ 817   1          OLED_DrawString("V");
+ 818   1      
+ 819   1          /* 选项标志，125对应左箭头
+ 820   1             Option indicator, 125 is Left arrow */
+ 821   1          /* PlotMode */
+ 822   1          if (OptionInSettings == 0)
+ 823   1          {
+ 824   2              OLED_DrawChar(64, 0, 125);
+ 825   2              OLED_DrawChar(116, 0, ' ');
+ 826   2              OLED_DrawChar(116, 12, ' ');
+ 827   2          }
+ 828   1          /* LSB */
+ 829   1          else if (OptionInSettings == 1)
+ 830   1          {
+ 831   2              OLED_DrawChar(64, 0, ' ');
+ 832   2              OLED_DrawChar(116, 0, 125);
+ 833   2              OLED_DrawChar(116, 12, ' ');
+ 834   2          }
+ 835   1          /* OLED_Brightness */
+ 836   1          else if (OptionInSettings == 2)
+ 837   1          {
+ 838   2              OLED_DrawChar(64, 0, ' ');
+ 839   2              OLED_DrawChar(116, 0, ' ');
+ 840   2              OLED_DrawChar(116, 12, 125);
+ 841   2          }
+ 842   1      
+ 843   1          OLED_Overlap(1);
+C51 COMPILER V9.54   CHART                                                                 06/04/2026 13:58:52 PAGE 15  
+
+ 844   1      }
+ 845          
+ 846          /* 绘制保存状态
+ 847             Draw saving status*/
+ 848          void PlotSaveStatus(bit _saveStatus)
+ 849          {
+ 850   1          OLED_Set_Pos(64, 12);
+ 851   1          OLED_Overlap(0); //设置绘图模式为覆盖
+ 852   1          if (_saveStatus)
+ 853   1          {
+ 854   2              OLED_DrawString("Save Succ.");
+ 855   2          }
+ 856   1          else
+ 857   1          {
+ 858   2              OLED_DrawString("Save Fail!");
+ 859   2          }
+ 860   1          OLED_Overlap(1); //设置绘图模式为覆盖
+ 861   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =   5482    ----
+   CONSTANT SIZE    =    276    ----
+   XDATA SIZE       =    459      57
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----       5
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)

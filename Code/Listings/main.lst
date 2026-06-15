@@ -1,0 +1,755 @@
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 1   
+
+
+C51 COMPILER V9.54, COMPILATION OF MODULE MAIN
+OBJECT MODULE PLACED IN .\Objects\main.obj
+COMPILER INVOKED BY: F:\keil\C51\BIN\C51.EXE main.c LARGE OPTIMIZE(8,SPEED) BROWSE DEBUG OBJECTEXTEND PRINT(.\Listings\m
+                    -ain.lst) TABS(2) OBJECT(.\Objects\main.obj)
+
+line level    source
+
+   1          /*
+   2              Mini DSO with STC MCU
+   3          
+   4              GitHub: https://github.com/CreativeLau/Mini-DSO
+   5              
+   6              Copyright (c) 2020 Creative Lau (creativelaulab@gmail.com)
+   7          
+   8              Permission is hereby granted, free of charge, to any person obtaining a copy
+   9              of this software and associated documentation files (the "Software"), to deal
+  10              in the Software without restriction, including without limitation the rights
+  11              to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  12              copies of the Software, and to permit persons to whom the Software is
+  13              furnished to do so, subject to the following conditions:
+  14          
+  15              The above copyright notice and this permission notice shall be included in all
+  16              copies or substantial portions of the Software.
+  17          
+  18              THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  19              IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  20              FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  21              AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  22              LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  23              OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  24              SOFTWARE.
+  25          
+  26               
+  27              Version: V0.3
+  28              MCU Type: STC8A8K64S4A12 @27MHz
+  29              YouTube Tutorial(First Version): https://youtu.be/c6gBv6Jcz7w
+  30              YouTube Tutorial(V0.3): https://youtu.be/-8PadlS7c4c
+  31              Instructable(First Version): https://www.instructables.com/id/Make-Your-Own-OscilloscopeMini-DSO-With-
+             -STC-MCU-Ea/
+  32              Instructable(V0.3): 
+  33              Any question please contact CreativeLauLab@gmail.com
+  34              YouTube Channel: https://www.youtube.com/c/CreativeLau
+  35          
+  36              Note:
+  37              How to Operation:
+  38                  Main Interface - Parameter Mode:
+  39                      Single Click Encoder: Run/Stop sampling
+  40                      Double Click Encoder: Enter Wave Scroll Mode
+  41                      Long Press Encoder: Enter Settings Interface
+  42                      Rotate Encoder: Adjust parameters
+  43                      Rotate Encoder While Pressing: Switch between options
+  44                      
+  45                  Main Interface - Wave Scroll Mode: 
+  46                      Single Click Encoder: Run/Stop sampling
+  47                      Double Click Encoder: Enter Parameter Mode
+  48                      Long Press Encoder: Enter Settings Interface
+  49                      Rotate Encoder: Scroll waveform horizontally (only available when sampling stopped)
+  50                      Rotate Encoder While Pressing: Scroll waveform vertically (only available when sampling stoppe
+             -d)
+  51                      
+  52                  Settings Interface:
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 2   
+
+  53                      Single Click Encoder: N/A
+  54                      Double Click Encoder: N/A
+  55                      Long Press Encoder: Return to Main Interface
+  56                      Rotate Encoder: Adjust parameters
+  57                      Rotate Encoder While Pressing: Switch between options
+  58          
+  59              Parameters in Main Interface:
+  60                  Seconds Per Division: "500ms", "200ms", "100ms", "50ms", "20ms", "10ms","5ms", "2ms", "1ms", "500u
+             -s", "200us", "100us"(100us only available in Auto Trigger Mode)
+  61                  Voltage Range: Maximum voltage is 30V. Rotate Encoder clockwise continuous to enter auto range. Ro
+             -tate Encoder anticlockwise to enter manual range. 
+  62                  Trigger Level: Set trigger voltage level. The trigger position will be put at the center of chart.
+             - 
+  63                                 You should set a correct Trigger Level in Single and Normal Trigger Mode in order t
+             -o capture the waveform.
+  64                  Trigger Slope: Trigger on Rising or Falling Edge. 
+  65                                 You should set a correct Trigger Slop in Single and Normal Trigger Mode in order to
+             - capture the waveform.
+  66                  Trigger Mode:
+  67                      Auto:   Sweep continuous, indicator always on. Single click the encoder to stop or run samplin
+             -g. 
+  68                              If triggered, the waveform will be shown on the display and the trigger position will 
+             -be put at the center of chart. 
+  69                              Otherwise, the waveform will scroll irregular, and 'Fail' will be shown on the display
+             -.
+  70                      Normal: When complete pre-sampling, you can input signal. If triggered, waveform shown on the 
+             -display and waiting for new trigger. 
+  71                              If no new trigger, the waveform will be kept.
+  72                      Single: When complete pre-sampling, you can input signal. If triggered, waveform shown on disp
+             -lay and stop sampling. 
+  73                              User need to single click Encoder to start next sampling.
+  74                      For Normal Mode and Single Mode, be sure the trigger level has been adjusted correctly, otherw
+             -ise no waveform will be shown on the display.
+  75          
+  76              Status in Main Interface:
+  77                  'Run': Sampling Running.
+  78                  'Stop': Sampling Stopped.
+  79                  'Fail': The Trigger Level beyond the waveform in Auto Trigger Mode.
+  80                  'Auto': Auto Voltage Range.
+  81                              
+  82              Parameters in Settings Interface:
+  83                  PMode(Plot Mode): Show waveform in Vector or Dots.
+  84                  LSB(Sampling Coefficient): 100 times of voltage dividing coefficient. e.g. the resistor for voltag
+             -e dividing is 10k and 2k, calculate the voltage dividing coefficient (10+2)/2=6. Get the LSB=6x100=600.
+  85                  BRT(Brightness): Adjust OLED Brightness
+  86          
+  87              Saving Settings: When exit settings interface, all parameters in settings and main interface will be s
+             -aved in EEPROM.
+  88          
+  89              Indicator:
+  90              Generally, the indicator on means the sampling is running. 
+  91              The more important use is in Single and Normal Trigger Mode, before get into the trigger stage, pre-sa
+             -mpling is required. 
+  92              The indicator will not on during pre-sampling stage. We should not input signal until the indicator co
+             -mes on. 
+  93              The longer time scale selected, the longer waiting time of pre-sampling.
+  94          
+  95              2020-04-30 Update
+  96              1. Add Single Sweep and Normal Sweep function. Set trigger value to catch the waveform mutation.
+  97              2. According to datasheet, set ADC port to high-impedance.
+  98          
+  99              2020-05-3 Update
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 3   
+
+ 100              1. Show frequency of waveform.
+ 101              2. Scroll waveform horizontally/vertically with EC11 Encoder.
+ 102              3. Zoom waveform vertically with EC11 Encoder.
+ 103              4. The trigger level could be customized.
+ 104          
+ 105              简易示波器
+ 106              版本：V0.3
+ 107              作者：老刘爱捣鼓
+ 108              单片机型：STC8A8K64S4A12 @27MHz
+ 109              任何问题请联系CreativeLauLab@gmail.com
+ 110              老刘爱捣鼓（全网同名）期待您的关注！
+ 111              B站教程（初版）：https://www.bilibili.com/video/BV1ai4y1t79R
+ 112              B站教程（V0.3）：https://www.bilibili.com/video/BV1ai4y1t79R
+ 113              油管频道: https://www.youtube.com/c/CreativeLau
+ 114          
+ 115              操作说明：
+ 116                  主界面-选项设置模式：
+ 117                      单击编码器：切换开始/暂停采样
+ 118                      双击编码器：切换波形水平滚动模式/选项设置模式
+ 119                      长按编码器：进入设置界面
+ 120                      旋转编码器：修改当前参数
+ 121                      按下同时旋转编码器：在参数间切换
+ 122                      
+ 123                  主界面-波形水平滚动模式：
+ 124                      单击编码器：切换开始/暂停采样
+ 125                      双击编码器：切换波形水平滚动模式/选项设置模式
+ 126                      长按编码器：进入设置界面
+ 127                      旋转编码器：水平滚动波形（在暂停采样状态下有效）
+ 128                      按下同时旋转编码器：垂直滚动波形（仅在暂停采样状态下有效）
+ 129                      
+ 130                  设置界面：
+ 131                      单击编码器：无效
+ 132                      双击编码器：无效
+ 133                      长按编码器：返回主界面
+ 134                      旋转编码器：修改当前选项
+ 135                      按下同时旋转编码器：切换选项
+ 136          
+ 137              主界面参数：
+ 138                  横轴时间区间："500ms", "200ms", "100ms", "50ms", "20ms", "10ms","5ms", "2ms", "1ms", "500us
+             -", "200us", "100us"(100us仅在自动触发模式下可用)
+ 139                  纵轴电压区间：设定电压量程上限，最大30V，顺时针旋转编码器将电压上�
+             -�设置为0则进入自动量程，逆时针旋转进入手动量程
+ 140                  触发值：设定触发电压值，触发位置被放在屏幕中心
+ 141                  触发方向：上下箭头，分别代表上升沿触发和下降沿触发
+ 142                  触发方式：
+ 143                      Auto(自动触发)  ：连续采样，指示灯始终点亮，通过单击编码器控制启�
+             -�；触发成功时，触发点位于屏幕中心，触发失败则波形无规律滚动，屏幕左侧显示Fail标志
+ 144                      Normal(普通触发)：等待预采样，待指示灯亮起表示预采样结束，这时可�
+             -�输入信号；
+ 145                                        触发成功后，显示波形，并继续等待下次触发；
+ 146                                        如果有新的触发成功，则自动显示新的波形，如没有新的�
+             -��发成功则屏幕波形保持并一直等待下次触发；
+ 147                                        需注意设置正确的触发值，否则一直处于等待触发状态，�
+             -��幕不会显示波形
+ 148                      Single(单次触发)：等待预采样，待指示灯亮起表示预采样结束，这时可�
+             -�输入信号；
+ 149                                        触发成功后，显示波形，并停止采样，需用户单击编码器�
+             -��始下次采样 
+ 150                                        需注意设置正确的触发值，否则一直处于等待触发状态，�
+             -��幕不会显示波形
+ 151                      
+ 152              主界面状态显示：  
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 4   
+
+ 153                  Run：正在采样
+ 154                  Stop：停止采样
+ 155                  Fail：自动模式下，触发值超出波形范围引起触发失败
+ 156                  Auto：自动量程
+ 157                      
+ 158              设置界面选项：
+ 159                  PMode(绘图模式)：
+ 160                      Vector：波形以矢量显示
+ 161                      Dots  ：波形以点阵显示
+ 162                  LSB(采样系数)：分压系数的100倍，比如用10k加2k的电阻进行分压，分压系数�
+             -��(10+2/2)=6，LSB理论取值为6x100=600，根据实际电阻精度进行微调 
+ 163                  BRT：OLED亮度
+ 164          
+ 165              保存设置：长按编码器退出设置界面时，设置界面和主界面的所有参数被保存
+             -到EEPROM
+ 166          
+ 167              2020-04-30更新
+ 168              1. 增加单次触发和普通触发功能，可自定义触发点用来捕捉波形变化
+ 169              2. 按照规格书要求将ADC采样端口设置为高阻输入
+ 170              2020-5-3更新
+ 171              1. 增加波形频率显示
+ 172              2. 使用编码器水平/垂直滚动波形
+ 173              3. 使用编码器垂直缩放波形
+ 174              4. 用户可设定触发电平
+ 175          */
+ 176          
+ 177          #include <reg51.h>
+ 178          #include "global.h"
+ 179          #include "delay.h"
+ 180          #include "adc_stc8.h"
+ 181          #include "config_stc.h"
+ 182          #include "settings.h"
+ 183          #include "chart.h"
+ 184          #include "ssd1306.h"
+ 185          
+ 186          // #include "uart.h"
+ 187          // #include "stdio.h"
+ 188          
+ 189          #define VBAT_UPDATE_FREQ 40 //电池电压信息的更新频率 VBAT_UPDATE_FREQ*25ms
+ 190          #define VBAT_LSB 600        //电池电压采样分压系数*100
+ 191          #define INT_0 0             //外部中断0序号，编码器旋转
+ 192          #define INT_1 2             //外部中断1序号，编码器按下
+ 193          #define TIMER_0 1           //定时器0中断序号
+ 194          
+ 195          void init()
+ 196          {
+ 197   1          InSettings = 0;         //初始化开机界面
+ 198   1          OptionInSettings = 0;   //初始化设置界面的选项编号
+ 199   1          OptionInChart = 0;      //初始化主界面的选项标号
+ 200   1          WaveScroll = 0;         //清零波形滚动标志
+ 201   1          OptionChanged = 0;      //清零设置修改标志
+ 202   1          ADCRunning = 1;         //置位采样标志
+ 203   1          ADCInterrupt = 0;       //清零ADC中断标志
+ 204   1          ADCComplete = 0;        //清零ADC完成标志
+ 205   1          WaveUpdate = 0;         //清零波形更新标志
+ 206   1          ClearWave = 0;          //清零清除波形标志
+ 207   1          ClearDisplay = 1;       //置位清空屏幕标志
+ 208   1          EC11PressAndRotate = 0; //清零编码器旋转标志
+ 209   1          UpdateVbat = 0;         //清零采样电池电压标志
+ 210   1          ADCComplete = 0;        //清零ADC完成采样标志
+ 211   1          WaveFreq = 0;           //清零波形频率
+ 212   1          TriPos = 50;            //初始化触发点位置
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 5   
+
+ 213   1          TriPosOffset = 0;       //初始化触发点偏移量
+ 214   1          TriFail = 0;            //清零触发失败标志
+ 215   1          VMax = 0;               //清零波形电压最大值
+ 216   1          VMin = 0;               //清零波形电压最小值
+ 217   1          WaveLengthSumNum = 0;   //清零波形长度求和次数
+ 218   1          WaveLengthSum = 0;      //清零波形长度求和
+ 219   1      
+ 220   1          /* 波形滚动模式下正在采样则禁用外部中断0（编码器旋转）
+ 221   1             Disable external interrupt 0(Encoder rotation) in waveform scroll mode when sampling*/
+ 222   1          if (ADCRunning && WaveScroll)
+ 223   1              EX0 = 0;
+ 224   1      
+ 225   1          /* 获取内部参考电压值
+ 226   1             Get internal reference voltage */
+ 227   1          BGV = GetBGV();
+ 228   1      }
+ 229          
+ 230          void runWhenInSettrings()
+ 231          {
+ 232   1          P_Ready = 0;
+ 233   1          ClearDisplay = 1;
+ 234   1          while (InSettings)
+ 235   1          {
+ 236   2              /* 更新电池电压信息
+ 237   2                 Update voltage infor of battery */
+ 238   2              if (UpdateVbat)
+ 239   2              {
+ 240   3                  UpdateVbat = 0;
+ 241   3                  VBat = GetVoltage(ADC_BAT, VBAT_LSB);
+ 242   3              }
+ 243   2      
+ 244   2              /* 更新屏幕亮度
+ 245   2                 Update OLED Brightness */
+ 246   2              if (OLED_BrightnessChanged)
+ 247   2              {
+ 248   3                  OLED_BrightnessChanged = 0;
+ 249   3                  OLED_Write_Command(0x81);
+ 250   3                  OLED_Write_Command(OLED_Brightness * 10);
+ 251   3              }
+ 252   2      
+ 253   2              /* 更新参数
+ 254   2                 Update parameters */
+ 255   2              if (DisplayUpdate)
+ 256   2              {
+ 257   3                  DisplayUpdate = 0;
+ 258   3                  PlotSettings();
+ 259   3                  OLED_Display();
+ 260   3              }
+ 261   2          }
+ 262   1      
+ 263   1          /* 保存设置
+ 264   1             Save Settings */
+ 265   1          EA = 0;
+ 266   1          if (OptionChanged)
+ 267   1          {
+ 268   2              OptionChanged = 0;
+ 269   2              ClearDisplay = 0;
+ 270   2              /* 保存设置并显示保存状态
+ 271   2                 Save settings and display saving status*/
+ 272   2              PlotSaveStatus(Save_Options());
+ 273   2              OLED_Display();
+ 274   2              Delay1000ms();
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 6   
+
+ 275   2          }
+ 276   1      
+ 277   1          /* 退出settings后刷新屏幕
+ 278   1             Redraw display after exit settings */
+ 279   1          ClearDisplay = 1;
+ 280   1          PlotChart();
+ 281   1          OLED_Display();
+ 282   1          IE0 = 0;
+ 283   1          IE1 = 0;
+ 284   1          EA = 1;
+ 285   1      }
+ 286          
+ 287          /*
+ 288              ADCRuning=1
+ 289              | WaveUpdate=1
+ 290              | | ClearWave=1
+ 291              | | ClearWave=0
+ 292              | WaveUpdate=0
+ 293              ADCRuning=0
+ 294                  DisplayUpdate=1
+ 295                      WaveUpdate=1
+ 296                      | ClearWave=1
+ 297                      | ClearWave=0
+ 298                      WaveUpdate=0
+ 299          */
+ 300          void runWhenADCInterrupt()
+ 301          {
+ 302   1          ADCInterrupt = 0;
+ 303   1          P_Ready = 0;
+ 304   1      
+ 305   1          /* ADC采样运行
+ 306   1             ADC Sampling Running */
+ 307   1          if (ADCRunning)
+ 308   1          {
+ 309   2              EX0 = 0;
+ 310   2      
+ 311   2              if (WaveUpdate)
+ 312   2              {
+ 313   3                  WaveUpdate = 0;
+ 314   3                  ClearDisplay = 1;
+ 315   3      
+ 316   3                  /* 清空波形缓存
+ 317   3                     Clear waveform in buffer*/
+ 318   3                  if (ClearWave)
+ 319   3                  {
+ 320   4                      ClearWave = 0;
+ 321   4                      memset(ADCbuf, 0x00, SAMPLE_NUM * 2);
+ 322   4                      WaveFreq = 0;
+ 323   4                      TriFail = 0;
+ 324   4                      VMax = 0;
+ 325   4                      VMin = 0;
+ 326   4                      PlotChart();
+ 327   4                  }
+ 328   3                  /* 显示缓存中的波形
+ 329   3                     Display waveform in buffer*/
+ 330   3                  else
+ 331   3                  {
+ 332   4                      AnalyseData();
+ 333   4                      PlotChart();
+ 334   4                      PlotWave();
+ 335   4                  }
+ 336   3              }
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 7   
+
+ 337   2              else
+ 338   2              {
+ 339   3                  ClearDisplay = 0;
+ 340   3                  PlotChart();
+ 341   3              }
+ 342   2              OLED_Display();
+ 343   2      
+ 344   2              /* ADCRuning和WaveScroll同时置位时，不开启外部中断0（编码器旋转）
+ 345   2                 Not to enable external interrupt 0(Encoder Rotation) when both of ADCRunning and WaveScroll set
+             -. */
+ 346   2              if (!WaveScroll)
+ 347   2              {
+ 348   3                  IE0 = 0;
+ 349   3                  EX0 = 1;
+ 350   3              }
+ 351   2          }
+ 352   1      
+ 353   1          /* ADC采样停止
+ 354   1             ADC Sampling Stopped */
+ 355   1          else
+ 356   1          {
+ 357   2              while (!ADCRunning && !InSettings)
+ 358   2              {
+ 359   3                  if (DisplayUpdate)
+ 360   3                  {
+ 361   4                      EX0 = 0;
+ 362   4                      DisplayUpdate = 0;
+ 363   4                      if (WaveUpdate)
+ 364   4                      {
+ 365   5                          WaveUpdate = 0;
+ 366   5                          /* 分析缓存中完成采样的采样数据
+ 367   5                             Analyse completed sampling data in buffer */
+ 368   5                          AnalyseData();
+ 369   5                          ClearDisplay = 1;
+ 370   5      
+ 371   5                          /* 清空屏幕，绘制波形
+ 372   5                             Clear display and draw waveform */
+ 373   5                          if (ScaleH == ScaleH_tmp)
+ 374   5                          {
+ 375   6                              /* 采样点数有限，不支持横向缩放波形，只有时间区间与完成�
+             -��样的时间区间相同才绘制波形
+ 376   6                                 Since the sampling points limitation, scaling waveform along horizontal is not 
+             -support.
+ 377   6                                 Show waveform only when time scale is same as that when sampling completed */
+ 378   6                              PlotChart();
+ 379   6                              PlotWave();
+ 380   6                          }
+ 381   5      
+ 382   5                          /* 清空屏幕，不绘制波形
+ 383   5                             Clear display and no waveform */
+ 384   5                          else
+ 385   5                          {
+ 386   6                              WaveFreq = 0; //清零WaveFreq，绘制界面时，频率位置会显示****Hz
+ 387   6                              PlotChart();
+ 388   6                          }
+ 389   5                      }
+ 390   4                      /* 只更新屏幕上的参数，波形不变
+ 391   4                         Update parameters on display only, keep waveform */
+ 392   4                      else
+ 393   4                      {
+ 394   5                          ClearDisplay = 0;
+ 395   5                          PlotChart();
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 8   
+
+ 396   5                      }
+ 397   4      
+ 398   4                      OLED_Display();
+ 399   4                      IE0 = 0;
+ 400   4                      EX0 = 1;
+ 401   4                  }
+ 402   3              }
+ 403   2          }
+ 404   1      }
+ 405          
+ 406          void runWhenADCComplete()
+ 407          {
+ 408   1          /*  ADC采样完成 - 单次触发
+ 409   1              ADC Sampling Complete - Single Trigger Mode */
+ 410   1          if (TriMode == 2)
+ 411   1          {
+ 412   2              EX0 = 0;
+ 413   2              ADCInterrupt = 1;
+ 414   2              DisplayUpdate = 0;
+ 415   2              WaveUpdate = 0;
+ 416   2              ADCRunning = 0; //清零ADC运行标志，停止采样
+ 417   2              AnalyseData();
+ 418   2              ClearDisplay = 1;
+ 419   2              PlotChart();
+ 420   2              PlotWave();
+ 421   2              OLED_Display();
+ 422   2              IE0 = 0;
+ 423   2              EX0 = 1;
+ 424   2          }
+ 425   1      
+ 426   1          /*  ADC采样完成 - 自动触发或普通触发
+ 427   1              ADC Sampling Complete - Auto or Normal Trigger Mode */
+ 428   1          else
+ 429   1          {
+ 430   2              //EX0 = 0;
+ 431   2              ClearDisplay = 1; //置位清空屏幕标志
+ 432   2              AnalyseData();    //分析采样数据
+ 433   2              PlotChart();      //绘制主界面
+ 434   2              PlotWave();       //绘制波形
+ 435   2              OLED_Display();
+ 436   2              //IE0 = 0;
+ 437   2              //EX0 = 1;
+ 438   2          }
+ 439   1      }
+ 440          
+ 441          /* 程序入口
+ 442             Program Entry */
+ 443          void main()
+ 444          {
+ 445   1          /* 将ADC端口P0.4，P0.6设置为高阻
+ 446   1             Set ADC port P0.4, P0.6 as high-impedance */
+ 447   1          P0M1 |= 0x50;
+ 448   1          P0M0 &= ~0x50;
+ 449   1      
+ 450   1          /* 设置指示灯端口P1.1为推挽输出
+ 451   1             Set indicator port P1.1 as push-pull output */
+ 452   1          P0M1 &= ~0x02;
+ 453   1          P0M0 |= 0x02;
+ 454   1      
+ 455   1          /* 设置编码器端口P3.2，P3.3，P3.4为准双向
+ 456   1             Set Encoder port P3.2, P3.3, P3.4 as quasi bidirectional */
+ 457   1          P3M1 &= ~0x1C;
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 9   
+
+ 458   1          P3M0 &= ~0x1C;
+ 459   1      
+ 460   1          /* 设置OLED端口P2.3，P2.4，P2.5，P2.6，P2.7为准双向
+ 461   1             Set OLED port P2.3, P2.4, P2.5, P2.6 as quasi bidirectional */
+ 462   1          P2M1 &= ~0xF8;
+ 463   1          P2M0 &= ~0xF8;
+ 464   1      
+ 465   1          /* 编码器旋转外部中断 
+ 466   1             Interrupt for rotating of Encoder */
+ 467   1          IT0 = 0; //外部中断0触发方式，上升沿和下降沿
+ 468   1          PX0 = 1; //外部中断0高优先级，可打断按键中断，用于判断按下同时旋转
+ 469   1          EX0 = 1; //开启外部中断0
+ 470   1      
+ 471   1          /* 编码器按键外部中断 
+ 472   1             Interrupt for clicking of Encoder */
+ 473   1          IT1 = 1; //外部中断1触发方式，下降沿
+ 474   1          PX1 = 0; //外部中断1低优先级
+ 475   1          EX1 = 1; //开启外部中断1
+ 476   1      
+ 477   1          /* 定时器0，为更新电池电压信息计时
+ 478   1             Timer 0, for updating voltage of battery */
+ 479   1          AUXR &= 0x7F; //定时器时钟12T模式
+ 480   1          TMOD &= 0xF0; //设置定时器模式
+ 481   1          TL0 = 0x46;   //设置定时初值 //27MHz，25ms
+ 482   1          TH0 = 0x24;   //设置定时初值
+ 483   1          TF0 = 0;      //清除TF0标志
+ 484   1          ET0 = 1;      //允许定时器0中断
+ 485   1      
+ 486   1          /* 开总中断
+ 487   1             Enable global interrupt */
+ 488   1          EA = 1;
+ 489   1      
+ 490   1          //UartInit();
+ 491   1      
+ 492   1          Read_Options();
+ 493   1          init();
+ 494   1          OLED_Init();
+ 495   1          OLED_SetFontWidth(6);
+ 496   1          PlotChart();
+ 497   1          OLED_Display();
+ 498   1      
+ 499   1          while (1)
+ 500   1          {
+ 501   2              P_Ready = 0;
+ 502   2      
+ 503   2              /* 采样波形
+ 504   2                 Sampling*/
+ 505   2              GetWaveData();
+ 506   2      
+ 507   2              /* 进入设置界面
+ 508   2                 Enter Settings Interface */
+ 509   2              if (InSettings)
+ 510   2              {
+ 511   3                  runWhenInSettrings();
+ 512   3              }
+ 513   2      
+ 514   2              /* ADC采样中断
+ 515   2                 ADC Sampling Interrupt */
+ 516   2              else if (ADCInterrupt)
+ 517   2              {
+ 518   3                  runWhenADCInterrupt();
+ 519   3              }
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 10  
+
+ 520   2      
+ 521   2              /* ADC采样完成
+ 522   2                 ADC Sampling Complete */
+ 523   2              else
+ 524   2              {
+ 525   3                  runWhenADCComplete();
+ 526   3              }
+ 527   2          }
+ 528   1      }
+ 529          
+ 530          /* 分析编码器旋转
+ 531             Analyse Rotation of Encoder */
+ 532          void Scan_EC11(void)
+ 533          {
+ 534   1          /* 延时去抖动
+ 535   1             Delay to remove jitter */
+ 536   1          Delay500us();
+ 537   1      
+ 538   1          /* 正转
+ 539   1             Clockwise */
+ 540   1          if (EC11_A != EC11_B)
+ 541   1          {
+ 542   2              Change_Val(1);
+ 543   2          }
+ 544   1      
+ 545   1          /* 反转
+ 546   1             Anticlockwise */
+ 547   1          else if (EC11_A == EC11_B)
+ 548   1          {
+ 549   2              Change_Val(0);
+ 550   2          }
+ 551   1      }
+ 552          
+ 553          /* 编码器旋转中断
+ 554             Interrput for Encoder Rotated */
+ 555          void INT0_interrupt(void) interrupt INT_0
+ 556          {
+ 557   1          Delay500us();
+ 558   1      
+ 559   1          /* 编码器是否被按下
+ 560   1             Whether the Encoder is pressed */
+ 561   1          if (!EC11_KEY)
+ 562   1              EC11PressAndRotate = 1;
+ 563   1          else
+ 564   1              EC11PressAndRotate = 0;
+ 565   1      
+ 566   1          Scan_EC11();
+ 567   1          ADCInterrupt = 1;
+ 568   1          DisplayUpdate = 1;
+ 569   1          IE1 = 0; //清零外部中断1标志位
+ 570   1          IE0 = 0; //清零外部中断0标志位
+ 571   1      }
+ 572          
+ 573          /* 编码器点击中断
+ 574             Interrput for Encoder Pressed */
+ 575          void INT1_interrupt(void) interrupt INT_1
+ 576          {
+ 577   1          Delay50ms();
+ 578   1          if (!EC11_KEY)
+ 579   1          {
+ 580   2              EC11PressAndRotate = 0;
+ 581   2      
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 11  
+
+ 582   2              /*  长按编码器按键 - 切换主界面和设置界面
+ 583   2                  Long presse Encoder - Switch main interface and settings interface */
+ 584   2              if (Delay800ms_Long_Press())
+ 585   2              {
+ 586   3                  InSettings = ~InSettings;
+ 587   3      
+ 588   3                  /*  进入设置界面
+ 589   3                      Enter Settings  */
+ 590   3                  if (InSettings)
+ 591   3                  {
+ 592   4                      DisplayUpdate = 1;
+ 593   4                      UpdateVbat = 1;
+ 594   4                      TF0 = 0; //清零定时器0溢出标志
+ 595   4                      TR0 = 1; //定时器0开始计时，开始电池电压信息更新计时
+ 596   4                      IE0 = 0; //清零外部中断0中断标志
+ 597   4                      EX0 = 1; //开启外部中断0（编码器旋转）
+ 598   4                  }
+ 599   3      
+ 600   3                  /*  回到主界面
+ 601   3                      Retrurn to main interface   */
+ 602   3                  else
+ 603   3                  {
+ 604   4                      TR0 = 0; //清零定时器0溢出标志
+ 605   4                      TF0 = 0; //定时器0停止计时，停止电池电压信息更新计时
+ 606   4                      WaveFreq = 0;
+ 607   4                      TriFail = 0;
+ 608   4                      VMax = 0;
+ 609   4                      VMin = 0;
+ 610   4                      DisplayUpdate = 1;
+ 611   4                      WaveUpdate = 1;
+ 612   4                      ClearWave = 0;
+ 613   4                  }
+ 614   3                  ADCInterrupt = 1;
+ 615   3              }
+ 616   2      
+ 617   2              /*  按住编码器同时旋转
+ 618   2                  Rotate Encoder while pressing  */
+ 619   2              else if (EC11PressAndRotate)
+ 620   2              {
+ 621   3                  /* 由编码器旋转中断执行操作
+ 622   3                     Operations Performed by Interrupt of Encoder Rotation */
+ 623   3              }
+ 624   2      
+ 625   2              /* 双击编码器按键 - 在主界面，滚动波形和选项模式之间切换
+ 626   2                 Double click Encoder - Switch between Waveform Scroll Mode and Parameter Mode in Main Interface
+             - */
+ 627   2              else if (Delay300ms_Double_Click())
+ 628   2              {
+ 629   3                  /* 主界面
+ 630   3                     Main Interface*/
+ 631   3                  if (!InSettings)
+ 632   3                  {
+ 633   4                      WaveScroll = ~WaveScroll;
+ 634   4                      OptionChanged = 1;
+ 635   4                      ADCInterrupt = 1;
+ 636   4                      DisplayUpdate = 1;
+ 637   4                      ClearWave = 0;
+ 638   4                  }
+ 639   3              }
+ 640   2      
+ 641   2              /*  单击编码器按键 - 在主界面，切换Stop/Run状态
+ 642   2                  Single click Encoder - Switch Run/Stop in main interface    */
+C51 COMPILER V9.54   MAIN                                                                  05/19/2026 10:01:28 PAGE 12  
+
+ 643   2              else if (!InSettings)
+ 644   2              {
+ 645   3                  EX0 = 0;
+ 646   3                  ADCRunning = ~ADCRunning;
+ 647   3                  if (ADCRunning)
+ 648   3                  {
+ 649   4                      WaveUpdate = 1;
+ 650   4                      ClearWave = 1;
+ 651   4                  }
+ 652   3                  else
+ 653   3                  {
+ 654   4                      DisplayUpdate = 1;
+ 655   4                      WaveUpdate = 1;
+ 656   4                  }
+ 657   3                  ADCInterrupt = 1;
+ 658   3                  IE0 = 0;
+ 659   3                  IE1 = 0;
+ 660   3              }
+ 661   2          }
+ 662   1          IE1 = 0;
+ 663   1      }
+ 664          
+ 665          /* 为更新Vbat计时
+ 666             Timer for updating Vbat */
+ 667          void TIMER0_interrupt(void) interrupt TIMER_0
+ 668          {
+ 669   1          static uint8 n;
+ 670   1      
+ 671   1          if (++n >= VBAT_UPDATE_FREQ)
+ 672   1          {
+ 673   2              n = 0;
+ 674   2              UpdateVbat = 1;
+ 675   2              DisplayUpdate = 1;
+ 676   2          }
+ 677   1      }
+
+
+MODULE INFORMATION:   STATIC OVERLAYABLE
+   CODE SIZE        =    840    ----
+   CONSTANT SIZE    =   ----    ----
+   XDATA SIZE       =      1    ----
+   PDATA SIZE       =   ----    ----
+   DATA SIZE        =   ----    ----
+   IDATA SIZE       =   ----    ----
+   BIT SIZE         =   ----    ----
+END OF MODULE INFORMATION.
+
+
+C51 COMPILATION COMPLETE.  0 WARNING(S),  0 ERROR(S)
